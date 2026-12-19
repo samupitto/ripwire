@@ -3049,6 +3049,21 @@ inline bool cc_isParamList( const char* t ) noexcept
 }
 // a named parameter node (skip `self`/`this`-only? no — count as written, deterministic). Anonymous separators
 // (',', '(', ')') are unnamed → excluded by ts_node_is_named.
+// How many parameters one parameter_declaration (or its variadic form) declares. Go groups neighbouring
+// parameters under one type: `a, b int` is ONE declaration holding two name identifiers, and counting
+// declarations read it as one parameter beside its split twin's two (#937) — so the count is the direct
+// name identifiers, blank `_` included, at least one: an unnamed Go parameter (`func(int, string)`) has
+// none and is still one, and a C++/ObjC declaration holds at most one direct identifier (its declarator),
+// so those counts do not move.
+inline std::uint32_t declarationNameCount( TSNode decl, TSTreeCursor& cur )
+{
+    std::uint32_t names = 0;
+    forEachChild( decl, cur, [ & ]( TSNode kid )
+    {   const char* kt = ts_node_type( kid );
+        names += ( kindIs( kt, "identifier" ) || kindIs( kt, "blank_identifier" ) ) ? 1u : 0u;
+        return true; } );
+    return names > 0 ? names : 1u;
+}
 inline std::uint16_t countParams( TSNode defNode )   // A4-F25: NOT noexcept — allocates (see cc_walk)
 {
     // bounded pre-order search for the FIRST parameter list inside the def; then count its named children.
@@ -3097,7 +3112,8 @@ inline std::uint16_t countParams( TSNode defNode )   // A4-F25: NOT noexcept —
                 {
                     continue; // a comment inside the list is not a parameter
                 }
-                ++count;
+                count += ( kindIs( ct, "parameter_declaration" ) || kindIs( ct, "variadic_parameter_declaration" ) )
+                             ? declarationNameCount( c, cursor.cur ) : 1u;
             }
             return std::uint16_t( std::min<std::uint32_t>( count, std::numeric_limits<std::uint16_t>::max() ) );
         }

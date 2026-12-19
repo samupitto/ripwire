@@ -297,6 +297,8 @@ s=s.replace("func Sum(a, b int) int","func Sum(a, b, c int) int").replace("func 
 s=s.replace("func (t *T) Get(k string) int","func (t *T) Get(k string, d int) int"); open(p,"w").write(s)
 EOF
 expect "Go R (grouped a, b int)" "$G" "lib.go:Sum" "guseSum" "" base-misses
+out="$( ec "$BIN" "$G" "lib.go:Sum" )"
+if [ "$( attr "$out" status )" = "contract-change" ] && [ "$( attr "$out" params_was )" = 2 ] && [ "$( attr "$out" params_now )" = 3 ]; then ok "Go grouped: Sum(a, b int) to (a, b, c int) reads params_was=2 params_now=3"; else no "Go grouped: status=$( attr "$out" status ) params_was=$( attr "$out" params_was ) params_now=$( attr "$out" params_now ), want contract-change 2 3"; fi
 expect "Go R (method)" "$G" "lib.go:Get" "guseGet" "" base-misses
 expect "Go D (variadic tail)" "$G" "lib.go:Join" "" "guseJoin"
 out="$( ec "$BIN" "$G" Sum )"

@@ -256,5 +256,36 @@ IBRK="$( efrow indexBreak )"; EBRK="$( efrow enhancedBreak )"
     && [ "$( attr "$EBRK" nest )" = "$( attr "$IBRK" nest )" ] && [ "$( attr "$EBRK" ev )" = "$( attr "$IBRK" ev )" ] \
     && ok "enhanced-for: enhancedBreak matches indexBreak on cx, ccx, nest, ev" \
     || no "enhanced-for: enhancedBreak != indexBreak (indexBreak=$IBRK enhancedBreak=$EBRK)"
+# --- Go grouped parameters (issue 937) ---
+# Go lets neighbouring parameters share a type: Grouped(a, b int) is two parameters in ONE
+# parameter_declaration. countParams counted declarations, so Grouped read params=1 beside its twin
+# Split at 2, and Mixed read 3 for 5. The count is names now; an unnamed declaration still counts one.
+GP="$TMP/goparams"; mkdir -p "$GP"
+cat >"$GP/p.go" <<'EOF'
+package p
+
+func Grouped(a, b int) int { return a + b }
+
+func Split(a int, b int) int { return a + b }
+
+func Mixed(x, y, z string, n int, rest ...int) int { return n }
+
+func Unnamed(int, string) int { return 0 }
+
+func VariadicOnly(rest ...int) int { return len(rest) }
+
+func Blank(_, _ int, s string) int { return len(s) }
+
+type I interface { M(a, b int) int }
+EOF
+GPXML="$( cd "$GP" && "$BIN" . --no-cache --metrics 2>/dev/null )"
+GPROWS="$( printf '%s' "$GPXML" | sed 's/<s /\n<s /g' | grep -E '^<s t="(fn|method)" n="(Grouped|Split|Mixed|Unnamed|VariadicOnly|Blank|M)" ' )"
+gpparams(){ printf '%s\n' "$GPROWS" | grep "n=\"$1\" " | head -1 | grep -oE ' params="[0-9]+"' | tr -dc '0-9'; }
+GPN="$( printf '%s\n' "$GPROWS" | grep -c . )"
+if [ "$GPN" -eq 7 ]; then ok "go-grouped: fixture printed 7 rows"; else no "go-grouped: fixture printed $GPN rows, want 7 (rows: $GPROWS)"; fi
+for spec in "Grouped 2" "Split 2" "Mixed 5" "Unnamed 2" "VariadicOnly 1" "Blank 3" "M 2"; do
+    set -- $spec
+    if [ "$( gpparams "$1" )" = "$2" ]; then ok "go-grouped: $1 params=$2"; else no "go-grouped: $1 params=$( gpparams "$1" ), want $2"; fi
+done
 [ "$fail" -eq 0 ] && echo "ALL PASS" || echo "SOME FAILED"
 exit "$fail"
