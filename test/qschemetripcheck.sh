@@ -34,10 +34,10 @@ SRC="$ROOT/src/quality.h"
 ING="$ROOT/src/ingest_cache.h"   # extraction-identity constants moved here (2026-08-29 ingest.cpp section split); the hashed CONCAT label keeps its historical spelling so the pin holds
 PIN="$ROOT/test/qschemetrip.hash"
 # RE-PIN LOG (the pin is a bare hash, so its justification has to live here).
-# 2026-12-19, #937 (Go grouped parameters count names): RE-PINNED ONCE with UPDATE_GOLDEN=1. Watched text:
-#   kParserVer and kIngestParserVerMirror 434 -> 436 (rich 437; a placeholder above main, the landing renumbers)
-#   with their history comments; an EXTRACTION change (a grouped Go function params= moves). kCacheVersion (64)
-#   and kQSnapCacheScheme unchanged; no manifest function moved. Hash 27c9ff63bb44d1c7cbafee31eb2429f9e036c2981ac48754b2de9b966c577a5f.
+# 2026-12-20, #937 (Go grouped parameters count names): RE-PINNED ONCE with UPDATE_GOLDEN=1. Watched text:
+#   kParserVer and kIngestParserVerMirror -> 446 (rich 447; the landing number above main's 436) with their history
+#   comments; an EXTRACTION change (a grouped Go function params= moves; a Go type-parameter list is skipped by the
+#   parameter-list search). kCacheVersion (64) and kQSnapCacheScheme unchanged; no manifest function moved. Hash 7b7cbe4fb22858cbd60a2555c777ee921b10d9cd597f8a30fa16fe6fd719856c.
 # 2026-12-17, lane/zig-1058-073 (#1058 @csy20, Zig STEP 1 for #166, rebased onto main 24e1fcbc8): RE-PINNED ONCE with
 #   UPDATE_GOLDEN=1. Watched text: kParserVer and kIngestParserVerMirror 408 -> 434 (rich 435; the PR's 400, a placeholder
 #   above main's 398 then) with their history comments; an EXTRACTION change (.zig files indexed via Lang::Zig,

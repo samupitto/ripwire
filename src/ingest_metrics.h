@@ -3047,23 +3047,35 @@ inline bool cc_isParamList( const char* t ) noexcept
            || kindIs( t, "formal_parameter_list" )   // Dart (NOT TS/JS's formal_parameters)
            || kindIs( t, "function_value_parameters" );   // Kotlin `fun f(a: Int, b: String)` — counted by `parameter` kind, see countParams
 }
-// a named parameter node (skip `self`/`this`-only? no — count as written, deterministic). Anonymous separators
-// (',', '(', ')') are unnamed → excluded by ts_node_is_named.
-// How many parameters one parameter_declaration (or its variadic form) declares. Go groups neighbouring
-// parameters under one type: `a, b int` is ONE declaration holding two name identifiers, and counting
-// declarations read it as one parameter beside its split twin's two (#937) — so the count is the direct
-// name identifiers, blank `_` included, at least one: an unnamed Go parameter (`func(int, string)`) has
-// none and is still one, and a C++/ObjC declaration holds at most one direct identifier (its declarator),
-// so those counts do not move.
-inline std::uint32_t declarationNameCount( TSNode decl, TSTreeCursor& cur )
+// How many parameters one parameter_declaration (or its variadic form) declares: max( direct name identifiers, 1 ).
+// Go groups neighbouring parameters under one type: `a, b int` is ONE declaration holding two name identifiers, and
+// counting declarations read it as one parameter beside its split twin's two (#937). Blank `_` counts as a name; an
+// unnamed Go parameter (`func(int, string)`) has none and is still one; a C++/ObjC declaration holds at most one
+// direct identifier (its declarator), so those counts do not move.
+// Any other parameter node (a Python `identifier`, a TS `required_parameter`, ...) is one parameter.
+inline std::uint32_t declarationNames( TSNode decl, TSTreeCursor& cur )
 {
+    const char* dt = ts_node_type( decl );
+    if( !kindIs( dt, "parameter_declaration" ) && !kindIs( dt, "variadic_parameter_declaration" ) )
+    {
+        return 1u;
+    }
     std::uint32_t names = 0;
     forEachChild( decl, cur, [ & ]( TSNode kid )
     {   const char* kt = ts_node_type( kid );
         names += ( kindIs( kt, "identifier" ) || kindIs( kt, "blank_identifier" ) ) ? 1u : 0u;
         return true; } );
-    return names > 0 ? names : 1u;
+    return std::max<std::uint32_t>( names, 1u );
 }
+// The ONE skip rule of the first-parameter-list search (countParams, cc_paramShape): past the depth bound (params live
+// near the signature), or inside a Go type-parameter list, whose constraint can hold a method signature with a list of
+// its own (`func F[T interface{ M( a int ) }]( x, y int )` read 1, the constraint's list, for 2).
+inline bool cc_paramSearchSkips( TSNode n, TSNode defNode, std::uint16_t depth ) noexcept
+{
+    return depth > 12 || ( n.id != defNode.id && kindIs( ts_node_type( n ), "type_parameter_list" ) );
+}
+// a named parameter node (skip `self`/`this`-only? no — count as written, deterministic). Anonymous separators
+// (',', '(', ')') are unnamed → excluded by ts_node_is_named.
 inline std::uint16_t countParams( TSNode defNode )   // A4-F25: NOT noexcept — allocates (see cc_walk)
 {
     // bounded pre-order search for the FIRST parameter list inside the def; then count its named children.
@@ -3080,7 +3092,7 @@ inline std::uint16_t countParams( TSNode defNode )   // A4-F25: NOT noexcept —
         stack.pop_back();
         // re-derivation bound (2026-09-10): tripped 97 times over 15,926 symbols but deepest found param list was depth 6;
         // raising to 64/256 yielded identical 12,785 params, proving bound is inert (measured C++/mixed, not at scale)
-        if( f.depth > 12 )
+        if( cc_paramSearchSkips( f.n, defNode, f.depth ) )
         {
             continue; // params live near the signature; bound the search
         }
@@ -3112,8 +3124,7 @@ inline std::uint16_t countParams( TSNode defNode )   // A4-F25: NOT noexcept —
                 {
                     continue; // a comment inside the list is not a parameter
                 }
-                count += ( kindIs( ct, "parameter_declaration" ) || kindIs( ct, "variadic_parameter_declaration" ) )
-                             ? declarationNameCount( c, cursor.cur ) : 1u;
+                count += declarationNames( c, cursor.cur );
             }
             return std::uint16_t( std::min<std::uint32_t>( count, std::numeric_limits<std::uint16_t>::max() ) );
         }
@@ -3260,7 +3271,7 @@ inline ParamShape cc_paramShape( TSNode defNode, Lang lang, SymKind kind, std::s
         const PF f = stack.back();
         stack.pop_back();
         // re-derivation bound (2026-09-10): see countParams
-        if( f.depth > 12 )
+        if( cc_paramSearchSkips( f.n, defNode, f.depth ) )
         {
             continue;
         }

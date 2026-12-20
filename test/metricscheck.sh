@@ -259,7 +259,9 @@ IBRK="$( efrow indexBreak )"; EBRK="$( efrow enhancedBreak )"
 # --- Go grouped parameters (issue 937) ---
 # Go lets neighbouring parameters share a type: Grouped(a, b int) is two parameters in ONE
 # parameter_declaration. countParams counted declarations, so Grouped read params=1 beside its twin
-# Split at 2, and Mixed read 3 for 5. The count is names now; an unnamed declaration still counts one.
+# Split at 2, and Mixed read 3 for 5. The count is names now; an unnamed declaration still counts one. Gen: a type
+# parameter's constraint holds a method signature with a list of its own; the search skips the type-parameter list
+# (10 rows: the constraint's own M prints one too, beside the interface's M; Mixed3 is a grouped-then-plain case).
 GP="$TMP/goparams"; mkdir -p "$GP"
 cat >"$GP/p.go" <<'EOF'
 package p
@@ -270,6 +272,8 @@ func Split(a int, b int) int { return a + b }
 
 func Mixed(x, y, z string, n int, rest ...int) int { return n }
 
+func Mixed3(a, b int, c string) int { return a }
+
 func Unnamed(int, string) int { return 0 }
 
 func VariadicOnly(rest ...int) int { return len(rest) }
@@ -277,13 +281,15 @@ func VariadicOnly(rest ...int) int { return len(rest) }
 func Blank(_, _ int, s string) int { return len(s) }
 
 type I interface { M(a, b int) int }
+
+func Gen[T interface{ M(a int) }](x, y int) int { return x + y }
 EOF
 GPXML="$( cd "$GP" && "$BIN" . --no-cache --metrics 2>/dev/null )"
-GPROWS="$( printf '%s' "$GPXML" | sed 's/<s /\n<s /g' | grep -E '^<s t="(fn|method)" n="(Grouped|Split|Mixed|Unnamed|VariadicOnly|Blank|M)" ' )"
+GPROWS="$( printf '%s' "$GPXML" | sed 's/<s /\n<s /g' | grep -E '^<s t="(fn|method)" n="(Grouped|Split|Mixed|Mixed3|Unnamed|VariadicOnly|Blank|M|Gen)" ' )"
 gpparams(){ printf '%s\n' "$GPROWS" | grep "n=\"$1\" " | head -1 | grep -oE ' params="[0-9]+"' | tr -dc '0-9'; }
 GPN="$( printf '%s\n' "$GPROWS" | grep -c . )"
-if [ "$GPN" -eq 7 ]; then ok "go-grouped: fixture printed 7 rows"; else no "go-grouped: fixture printed $GPN rows, want 7 (rows: $GPROWS)"; fi
-for spec in "Grouped 2" "Split 2" "Mixed 5" "Unnamed 2" "VariadicOnly 1" "Blank 3" "M 2"; do
+if [ "$GPN" -eq 10 ]; then ok "go-grouped: fixture printed 10 rows"; else no "go-grouped: fixture printed $GPN rows, want 10 (rows: $GPROWS)"; fi
+for spec in "Grouped 2" "Split 2" "Mixed 5" "Mixed3 3" "Unnamed 2" "VariadicOnly 1" "Blank 3" "M 2" "Gen 2"; do
     set -- $spec
     if [ "$( gpparams "$1" )" = "$2" ]; then ok "go-grouped: $1 params=$2"; else no "go-grouped: $1 params=$( gpparams "$1" ), want $2"; fi
 done
